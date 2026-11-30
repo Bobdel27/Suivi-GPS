@@ -4,7 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Suivi GPX</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<meta name="theme-color" content="#141b18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Suivi GPX">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" crossorigin>
 <style>
 :root{--bg:#0d1210;--panel:#141b18;--card:#1b2420;--line:#2a3630;--text:#e8efe9;--muted:#8fa196;--acc:#c6f24e;--acc2:#ff7a3d;--blue:#3b9cff}
 *{box-sizing:border-box;margin:0}
@@ -18,8 +26,11 @@ header h1 span{color:var(--acc)}
 .btn.on{background:var(--acc2);color:#fff}
 .btn:active{transform:scale(.97)}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
-#mapwrap{flex:1;min-height:0;position:relative}
+#mapwrap{flex:1;min-height:0;position:relative;overflow:hidden}
 #map{position:absolute;inset:0;background:#0d1210}
+#alert{position:absolute;left:10px;right:10px;top:10px;z-index:450;background:var(--acc2);color:#fff;font-weight:800;font-size:16px;text-align:center;padding:12px;border-radius:12px;box-shadow:0 4px 14px #000a;display:none}
+#alert.show{display:block}
+#map.rot{transition:transform .5s linear}
 #drop{position:absolute;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;background:rgba(13,18,16,.86);backdrop-filter:blur(4px);text-align:center;padding:24px}
 #drop.hide{display:none}
 #drop .box{border:2px dashed var(--acc);border-radius:20px;padding:34px 26px;max-width:380px}
@@ -75,6 +86,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:8px}
   <main>
     <div id="mapwrap">
       <div id="map"></div>
+      <div id="alert">⚠ Tu es hors parcours</div>
       <div id="drop">
         <div class="box">
           <div class="ico">🗺️</div>
@@ -112,21 +124,21 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:8px}
           <button class="btn ghost" id="bVoice">🔇 Voix</button>
           <button class="btn" id="bTrack">🟢 Suivi en direct</button>
         </div>
-        <div class="row"><button class="btn ghost" id="bJoin">🧭 Rejoindre l'itinéraire</button></div>
+        <div class="row"><button class="btn ghost" id="bJoin">🧭 Rejoindre l'itinéraire</button><button class="btn ghost" id="bHead">⬆ Cap en haut</button></div>
         <div id="live">Active le suivi pour voir ta progression sur la trace.</div>
       </div>
     </section>
   </main>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" crossorigin></script>
 <script>
 const $=id=>document.getElementById(id);
 const map=L.map('map',{zoomControl:false,zoomSnap:0.25}).setView([46.6,2.4],6);
 L.control.zoom({position:'bottomleft'}).addTo(map);
 const plan=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});
-let joinL=null,voiceOn=false,spoken=new Set(),lastKm=0,offTrack=false,turns=[],isSat=false,pts=[],cum=[],line,done,startM,endM,curM,userM,watchId=null,timer=null,idx=0,bounds;
+let kmT=null,joinL=null,voiceOn=false,spoken=new Set(),lastKm=0,offTrack=false,turns=[],isSat=false,pts=[],cum=[],line,done,startM,endM,curM,userM,watchId=null,timer=null,idx=0,bounds;
 
 function fitAll(){if(!bounds)return;map.invalidateSize();map.fitBounds(bounds,{padding:[14,14]});}
 const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r;
@@ -160,7 +172,7 @@ function load(txt,fname){
   endM=L.marker(ll[ll.length-1],{icon:ic('#ff4d4d')}).addTo(map);
   curM=L.marker(ll[0],{icon:L.divIcon({className:'',html:'<div class="cur"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:900}).addTo(map);
   bounds=line.getBounds();map.fitBounds(bounds,{padding:[2,2]});
-  buildTurns();spoken.clear();lastKm=0;offTrack=false;stats();$('name').textContent=g.name||fname;
+  buildTurns();spoken.clear();lastKm=0;kmT=null;offTrack=false;stats();$('name').textContent=g.name||fname;
   $('slider').max=pts.length-1;$('drop').classList.add('hide');
   openSheet(false);setIdx(0);
   setTimeout(fitAll,120);setTimeout(fitAll,500);
@@ -218,13 +230,38 @@ $('chart').addEventListener('pointerup',()=>$('chart').onpointermove=null);
 
 // Guidage vocal
 const brg=(a,b)=>{const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return(Math.atan2(y,x)/r+360)%360;};
+let mode='foot',spd=0,lastFix=null;
+const sgn=d=>((d+540)%360)-180;
 function buildTurns(){
   turns=[];let last=-1e9;
   for(let i=1;i<pts.length-1;i++){
     let a=i,b=i;while(a>0&&cum[i]-cum[a]<25)a--;while(b<pts.length-1&&cum[b]-cum[i]<25)b++;
     if(a===i||b===i)continue;
-    let d=brg(pts[i],pts[b])-brg(pts[a],pts[i]);d=((d+540)%360)-180;
-    if(Math.abs(d)>=40&&cum[i]-last>40){turns.push({i,dir:d>0?'droite':'gauche',sharp:Math.abs(d)>110});last=cum[i];}
+    const din=brg(pts[a],pts[i]);
+    // Rond-point : virage continu dans le même sens sur ~70 m
+    let j=i;while(j<pts.length-1&&cum[j]-cum[i]<70)j++;
+    if(cum[j]-cum[i]>=55&&cum[i]-last>40){
+      let tot=0,prev=din,lk=i;
+      for(let m=i+1;m<=j;m++){if(cum[m]-cum[lk]<4)continue;const bb=brg(pts[lk],pts[m]);tot+=sgn(bb-prev);prev=bb;lk=m;}
+      const L=cum[j]-cum[i],rad=L/(Math.abs(tot)*Math.PI/180||1e-9);
+      if(Math.abs(tot)>=140&&rad>=6&&rad<=35){
+        let e=j;
+        while(e<pts.length-1&&cum[e]-cum[i]<220){
+          let p=e,q=e;while(p>0&&cum[e]-cum[p]<12)p--;while(q<pts.length-1&&cum[q]-cum[e]<12)q++;
+          if(p===e||q===e)break;
+          if(Math.abs(sgn(brg(pts[e],pts[q])-brg(pts[p],pts[e])))<18)break;e++;
+        }
+        let q=e;while(q<pts.length-1&&cum[q]-cum[e]<20)q++;
+        const net=sgn(brg(pts[e],pts[q])-din),an=Math.abs(net);
+        const ex=an<35?'tout droit':an<135?'à '+(net>0?'droite':'gauche'):'presque en sens inverse, à '+(net>0?'droite':'gauche');
+        turns.push({i,txt:`au rond-point, prends la sortie ${ex}`});
+        last=cum[e];i=e;continue;
+      }
+    }
+    const d=sgn(brg(pts[i],pts[b])-din),ad=Math.abs(d),dir=d>0?'droite':'gauche';
+    if(ad>=28&&cum[i]-last>40){
+      turns.push({i,txt:ad>=40?`tourne ${ad>110?'franchement ':''}à ${dir}`:`prends le chemin de ${dir}`});last=cum[i];
+    }
   }
 }
 function say(t){if(!voiceOn||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1;speechSynthesis.speak(u);}
@@ -233,17 +270,47 @@ $('bVoice').onclick=()=>{
   voiceOn=!voiceOn;$('bVoice').textContent=voiceOn?'🔊 Voix':'🔇 Voix';$('bVoice').classList.toggle('on',voiceOn);
   if(voiceOn)say('Guidage vocal activé');else speechSynthesis.cancel();
 };
+let lastWarn=0;
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p);}catch(e){}};
+function setAlert(on){$('alert').classList.toggle('show',on);}
 function guide(best,bd){
   const tot=cum[cum.length-1],rest=tot-cum[best];
-  if(bd>50&&!offTrack){offTrack=true;say('Tu t’écartes de la trace');return;}
-  if(bd<=30&&offTrack){offTrack=false;say('Retour sur la trace');return;}
-  if(offTrack)return;
+  if(bd>50&&!offTrack){offTrack=true;lastWarn=Date.now();setAlert(true);vib([400,150,400,150,400]);say('Tu t’écartes de la trace');return;}
+  if(bd<=30&&offTrack){offTrack=false;setAlert(false);vib(150);say('Retour sur la trace');return;}
+  if(offTrack){if(Date.now()-lastWarn>20000){lastWarn=Date.now();vib([400,150,400]);}return;}
   if(rest<30&&!spoken.has('end')){spoken.add('end');say('Tu es arrivé à destination');return;}
+  const car=mode==='car',A=car?300:60,R=car?50:12;
   for(const t of turns){const d=cum[t.i]-cum[best];
-    if(d>0&&d<=60&&!spoken.has(t.i)){spoken.add(t.i);say(`Dans ${Math.max(10,Math.round(d/10)*10)} mètres, tourne ${t.sharp?'franchement ':''}à ${t.dir}`);return;}}
-  const km=Math.floor(cum[best]/1000);
-  if(km>lastKm){lastKm=km;say(`${km} kilomètre${km>1?'s':''} parcouru${km>1?'s':''}. Il reste ${(rest/1000).toFixed(1).replace('.',',')} kilomètres`);}
+    if(d>0&&d<=A&&!spoken.has(t.i)){spoken.add(t.i);if(mode==='foot')vib(250);say(`Dans ${Math.max(10,Math.round(d/(car?50:10))*(car?50:10))} mètres, ${t.txt}`);return;}
+    if(d>-5&&d<=R&&spoken.has(t.i)&&!spoken.has('r'+t.i)){spoken.add('r'+t.i);if(mode==='foot')vib([150,80,150]);say(`Maintenant, ${t.txt}`);return;}}
+  const km=Math.floor(cum[best]/1000),now=Date.now();
+  if(kmT==null)kmT=now;
+  if(km>lastKm){
+    let tt='';
+    if(km===lastKm+1){const sec=Math.round((now-kmT)/1000),m=Math.floor(sec/60),r=sec%60;
+      tt=` Dernier kilomètre en ${m?m+' minute'+(m>1?'s':'')+(r?' '+r:''):r+' secondes'}.`;}
+    lastKm=km;kmT=now;
+    say(`${km} kilomètre${km>1?'s':''} parcouru${km>1?'s':''}. Il reste ${(rest/1000).toFixed(1).replace('.',',')} kilomètres.${tt}`);
+  }
 }
+
+// Cap en haut (la carte tourne, toi tu restes vers le haut)
+let rotOn=false,rot=0,lastU=null;
+function layoutRot(){
+  const w=$('mapwrap'),m=$('map');
+  if(!rotOn){m.style.cssText='';m.classList.remove('rot');m.style.transform='';map.invalidateSize();return;}
+  const W=w.clientWidth,H=w.clientHeight,d=Math.ceil(Math.hypot(W,H));
+  m.style.inset='auto';m.style.width=d+'px';m.style.height=d+'px';
+  m.style.left=((W-d)/2)+'px';m.style.top=((H-d)/2)+'px';
+  m.classList.add('rot');m.style.transform=`rotate(${rot}deg)`;map.invalidateSize();
+}
+function setRot(h){const diff=(((-h-rot)%360)+540)%360-180;rot+=diff;$('map').style.transform=`rotate(${rot}deg)`;}
+$('bHead').onclick=()=>{
+  rotOn=!rotOn;$('bHead').classList.toggle('on',rotOn);
+  if(!rotOn)rot=0;layoutRot();
+  if(rotOn&&userM)map.panTo(userM.getLatLng());
+};
+new ResizeObserver(()=>{if(rotOn)layoutRot();}).observe($('mapwrap'));
 
 // Suivi en direct
 $('bTrack').onclick=()=>{
@@ -257,6 +324,13 @@ $('bTrack').onclick=()=>{
   watchId=navigator.geolocation.watchPosition(pos=>{
     const u={lat:pos.coords.latitude,lng:pos.coords.longitude};
     const first=!userM;
+    let sp=pos.coords.speed;
+    if(sp==null||isNaN(sp))sp=lastFix?hav(lastFix.u,u)/Math.max(1,(pos.timestamp-lastFix.t)/1000):0;
+    lastFix={u,t:pos.timestamp};spd=spd*0.7+sp*0.3;mode=spd>=8?'car':spd>=2.8?'bike':'foot';
+    let h=pos.coords.heading;
+    if(h==null||isNaN(h)||(pos.coords.speed!=null&&pos.coords.speed<0.5)){h=(lastU&&hav(u,lastU)>4)?brg(lastU,u):null;}
+    if(!lastU||hav(u,lastU)>4)lastU=u;
+    if(h!=null&&rotOn)setRot(h);
     if(!userM)userM=L.marker([u.lat,u.lng],{icon:L.divIcon({className:'',html:'<div class="dot" style="background:#3b9cff"></div>',iconSize:[16,16],iconAnchor:[8,8]}),zIndexOffset:1000}).addTo(map);
     else userM.setLatLng([u.lat,u.lng]);
     if(first&&!pts.length)map.setView([u.lat,u.lng],17);
@@ -294,7 +368,7 @@ $('bClear').onclick=()=>{
   joinL&&map.removeLayer(joinL);joinL=null;
   if(watchId!=null)$('bTrack').click();
   stopPlay();[line,done,startM,endM,curM].forEach(l=>l&&map.removeLayer(l));
-  line=done=startM=endM=curM=null;pts=[];cum=[];turns=[];bounds=null;idx=0;spoken.clear();lastKm=0;offTrack=false;
+  line=done=startM=endM=curM=null;pts=[];cum=[];turns=[];bounds=null;idx=0;spoken.clear();lastKm=0;kmT=null;offTrack=false;setAlert(false);
   $('name').textContent='Aucune trace';$('slider').max=0;$('slider').value=0;
   ['sDist','sDur','sSpd','sUp','sDn','sMax'].forEach(i=>$(i).innerHTML='–');
   ['iKm','iAlt','iSl'].forEach(i=>$(i).textContent='–');
@@ -317,6 +391,9 @@ $('file').onchange=e=>{read(e.target.files[0]);e.target.value='';};
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over');});
 document.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');read(e.dataTransfer.files[0]);});
 addEventListener('resize',()=>{map.invalidateSize();pts.length&&drawChart();});
+
+// Installation sur le téléphone
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
