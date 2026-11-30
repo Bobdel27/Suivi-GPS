@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Suivi GPX</title>
 <meta name="theme-color" content="#141b18">
 <meta name="mobile-web-app-capable" content="yes">
@@ -75,6 +75,65 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:8px}
 .dot{width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 4px rgba(59,156,255,.35)}
 .pt{width:14px;height:14px;border-radius:50%;border:3px solid #0d1210;box-shadow:0 0 0 2px #fff}
 .cur{width:18px;height:18px;border-radius:50%;background:var(--acc2);border:3px solid #fff;box-shadow:0 2px 8px #000a}
+
+/* Écran fixe sur téléphone */
+html,body{position:fixed;inset:0;width:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{position:fixed;inset:0;height:auto;overflow:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+header,#handle,#alert{touch-action:none}
+header,#sheet{flex-shrink:0}
+header h1,main,#mapwrap,#sheet,#body,#body>*{min-width:0}
+#body>*{flex-shrink:0}
+#body{overflow-x:hidden;touch-action:pan-y;gap:8px;padding:0 10px 10px;max-height:58vh;max-height:58dvh}
+button{touch-action:manipulation;font-family:inherit}
+.tools{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tools .btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;min-height:50px;justify-content:center;padding:6px 0;font-size:10.5px;letter-spacing:-.02em}
+.tools .btn span{font-size:18px;line-height:1.1}
+.row .btn{flex:1 1 0;min-width:0;min-height:44px;padding:8px 4px;white-space:normal;line-height:1.2;font-size:13px}
+.stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stat{min-width:0;padding:6px 8px}
+.stat small{font-size:10px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{padding:8px}
+#chart{height:70px}
+#info{gap:6px;flex-wrap:wrap}
+#drop{overflow:auto;padding:12px}
+#drop .box{margin:auto;padding:22px 18px}
+@media(max-height:600px){#drop .ico{display:none}#drop .box{padding:12px}#drop p{margin-bottom:10px}}
+/* Téléphone à l'horizontale : panneau sur le côté */
+@media(orientation:landscape) and (max-height:500px){
+  header{padding-top:6px;padding-bottom:6px}
+  main{flex-direction:row-reverse}
+  #sheet{width:min(340px,50%);border-radius:0;border-top:0;border-left:1px solid var(--line);overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+  #handle{display:none}
+  #sheet.closed #body{display:flex}
+  #body{max-height:none;overflow:visible;padding-top:10px}
+}
+@media(min-width:820px) and (min-height:501px){#body{max-height:none;padding-top:14px}#sheet{touch-action:pan-y}}
+/* Titre de la trace sur une ligne */
+#handle{padding-top:18px;gap:10px;min-height:46px}
+#handle i{top:15px}
+#handle b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#handle em{flex-shrink:0}
+/* Sur téléphone, tous les boutons sont en haut du panneau */
+@media(max-width:819px),(max-height:500px){
+  .tools{order:-3}.row{order:-2}#live{order:-1}
+}
+/* Petits écrans : affichage resserré */
+@media(max-height:750px){
+  header{padding:6px 12px}
+  #body{gap:6px;max-height:62vh;max-height:62dvh}
+  .tools .btn{min-height:42px;padding:3px 0}
+  .tools .btn span{font-size:16px}
+  .row{gap:6px}
+  .row .btn{min-height:36px;padding:4px 2px;font-size:12px}
+  #live{font-size:12px}
+  .stat{padding:3px 8px}
+  .stat strong{font-size:14px}
+  .card{padding:6px 8px}
+  #chart{height:48px}
+  #info{margin-top:2px}
+  input[type=range]{margin-top:2px}
+}
 </style>
 </head>
 <body>
@@ -100,11 +159,11 @@ input[type=range]{width:100%;accent-color:var(--acc);margin-top:8px}
       <div id="handle"><i></i><b id="name">Aucune trace</b><em id="tog">▲ Détails</em></div>
       <div id="body">
         <div class="tools">
-          <button class="btn ghost" id="open">📂 GPX</button>
-          <button class="btn ghost" id="bFit">⤢ Centrer</button>
-          <button class="btn ghost" id="bClear">🗑 Effacer</button>
-          <button class="btn ghost" id="bSat">🛰 Satellite</button>
-          <button class="btn ghost" id="bLoc">📍 Position</button>
+          <button class="btn ghost" id="open"><span>📂</span>GPX</button>
+          <button class="btn ghost" id="bFit"><span>⤢</span>Centrer</button>
+          <button class="btn ghost" id="bClear"><span>🗑</span>Effacer</button>
+          <button class="btn ghost" id="bSat"><span>🛰</span>Satellite</button>
+          <button class="btn ghost" id="bLoc"><span>📍</span>Position</button>
         </div>
         <div class="stats">
           <div class="stat"><small>Distance</small><strong id="sDist">–<u>km</u></strong></div>
@@ -391,6 +450,9 @@ $('file').onchange=e=>{read(e.target.files[0]);e.target.value='';};
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over');});
 document.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');read(e.dataTransfer.files[0]);});
 addEventListener('resize',()=>{map.invalidateSize();pts.length&&drawChart();});
+
+// Bloque le zoom de la page (iPhone)
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 
 // Installation sur le téléphone
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
