@@ -114,9 +114,9 @@ button{touch-action:manipulation;font-family:inherit}
 #handle i{top:15px}
 #handle b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #handle em{flex-shrink:0}
-/* Sur téléphone, tous les boutons sont en haut du panneau */
+/* Sur téléphone : graphique d'altitude puis boutons en haut du panneau */
 @media(max-width:819px),(max-height:500px){
-  .tools{order:-3}.row{order:-2}#live{order:-1}
+  .card{order:-3}.tools{order:-2}.row{order:-1}
 }
 /* Petits écrans : affichage resserré */
 @media(max-height:750px){
